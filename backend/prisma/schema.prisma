@@ -1,7 +1,7 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// NimeDB database schema
+// Stack: Prisma ORM 7 + MySQL
+// Features: real anime catalogue, My List, NimeMatch, NimeGuard,
+// Franchise Map, Taste DNA, forums/reviews, and Indonesia watch providers.
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +10,770 @@ generator client {
 
 datasource db {
   provider = "mysql"
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum UserRole {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum ExternalSource {
+  KITSU
+  TMDB
+  MANUAL
+}
+
+enum TmdbMediaType {
+  TV
+  MOVIE
+}
+
+enum AnimeType {
+  TV
+  MOVIE
+  OVA
+  ONA
+  SPECIAL
+  MUSIC
+  UNKNOWN
+}
+
+enum AnimeStatus {
+  FINISHED
+  CURRENT
+  UPCOMING
+  TBA
+  UNKNOWN
+}
+
+enum AnimeSeason {
+  WINTER
+  SPRING
+  SUMMER
+  FALL
+  UNKNOWN
+}
+
+enum AnimePacing {
+  SLOW
+  MEDIUM
+  FAST
+}
+
+enum ListStatus {
+  PLANNING
+  WATCHING
+  COMPLETED
+  ON_HOLD
+  DROPPED
+}
+
+enum TagCategory {
+  MOOD
+  THEME
+  PACING
+  CONTENT_WARNING
+  DEMOGRAPHIC
+  SETTING
+  OTHER
+}
+
+enum PreferenceSignal {
+  LIKE
+  DISLIKE
+  AVOID
+}
+
+enum AnimeRelationType {
+  PREQUEL
+  SEQUEL
+  SIDE_STORY
+  PARENT_STORY
+  SUMMARY
+  ALTERNATIVE
+  SPIN_OFF
+  ADAPTATION
+  CHARACTER
+  OTHER
+}
+
+enum MonetizationType {
+  FLATRATE
+  FREE
+  ADS
+  RENT
+  BUY
+}
+
+enum ForumCategory {
+  GENERAL
+  DISCUSSION
+  EPISODE
+  THEORY
+  RECOMMENDATION
+  NEWS
+}
+
+enum ModerationStatus {
+  PUBLISHED
+  PENDING
+  HIDDEN
+  REMOVED
+}
+
+enum MatchFactor {
+  GENRE
+  TAG
+  MOOD
+  PACING
+  WATCH_HISTORY
+  DURATION
+  NOVELTY
+  CONTENT_SAFETY
+}
+
+enum SyncStatus {
+  RUNNING
+  SUCCESS
+  PARTIAL
+  FAILED
+}
+
+// -----------------------------------------------------------------------------
+// Users and authentication
+// -----------------------------------------------------------------------------
+
+model User {
+  id             Int        @id @default(autoincrement())
+  name           String     @db.VarChar(100)
+  username       String     @unique @db.VarChar(50)
+  email          String     @unique @db.VarChar(191)
+  passwordHash   String     @map("password_hash") @db.VarChar(255)
+  avatarUrl      String?    @map("avatar_url") @db.VarChar(1000)
+  bio            String?    @db.Text
+  role           UserRole   @default(USER)
+  status         UserStatus @default(ACTIVE)
+  listVisibility Visibility @default(PUBLIC) @map("list_visibility")
+  lastLoginAt    DateTime?  @map("last_login_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  preference              UserPreference?
+  tasteProfile            TasteProfile?
+  animeList               UserAnime[]
+  reviews                 Review[]
+  reviewLikes             ReviewLike[]
+  forumThreads            ForumThread[]
+  forumPosts              ForumPost[]
+  forumPostLikes          ForumPostLike[]
+  threadSubscriptions     ThreadSubscription[]
+  recommendationSessions  RecommendationSession[]
+  refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  tasteCompatibilitiesA   TasteCompatibility[]     @relation("TasteCompatibilityUserA")
+  tasteCompatibilitiesB   TasteCompatibility[]     @relation("TasteCompatibilityUserB")
+
+  @@index([status])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid()) @db.VarChar(191)
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid()) @db.VarChar(191)
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model EmailVerificationToken {
+  id         String    @id @default(cuid()) @db.VarChar(191)
+  userId     Int       @map("user_id")
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(255)
+  expiresAt  DateTime  @map("expires_at")
+  verifiedAt DateTime? @map("verified_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("email_verification_tokens")
+}
+
+// -----------------------------------------------------------------------------
+// Anime catalogue imported from Kitsu and enriched with TMDB
+// -----------------------------------------------------------------------------
+
+model Anime {
+  id              Int            @id @default(autoincrement())
+  slug            String         @unique @db.VarChar(191)
+  kitsuId         String?        @unique @map("kitsu_id") @db.VarChar(64)
+  malId           Int?           @unique @map("mal_id")
+  tmdbId          Int?           @map("tmdb_id")
+  tmdbType        TmdbMediaType? @map("tmdb_type")
+  title           String         @db.VarChar(255)
+  titleEnglish    String?        @map("title_english") @db.VarChar(255)
+  titleJapanese   String?        @map("title_japanese") @db.VarChar(255)
+  synopsis        String?        @db.Text
+  posterUrl       String?        @map("poster_url") @db.VarChar(1000)
+  bannerUrl       String?        @map("banner_url") @db.VarChar(1000)
+  type            AnimeType      @default(UNKNOWN)
+  status          AnimeStatus    @default(UNKNOWN)
+  season          AnimeSeason    @default(UNKNOWN)
+  seasonYear      Int?           @map("season_year")
+  episodes        Int?
+  durationMinutes Int?           @map("duration_minutes")
+  pacing          AnimePacing?
+  ageRating       String?        @map("age_rating") @db.VarChar(30)
+  isAdult         Boolean        @default(false) @map("is_adult")
+  averageScore    Decimal?       @map("average_score") @db.Decimal(4, 2)
+  popularityRank  Int?           @map("popularity_rank")
+  ratingRank      Int?           @map("rating_rank")
+  startDate       DateTime?      @map("start_date") @db.Date
+  endDate         DateTime?      @map("end_date") @db.Date
+  source          ExternalSource @default(KITSU)
+  sourceUrl       String?        @map("source_url") @db.VarChar(1000)
+  lastSyncedAt    DateTime?      @map("last_synced_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  genres                AnimeGenre[]
+  tags                  AnimeTag[]
+  studios               AnimeStudio[]
+  outgoingRelations     AnimeRelation[]         @relation("AnimeRelationFrom")
+  incomingRelations     AnimeRelation[]         @relation("AnimeRelationTo")
+  streamingAvailability StreamingAvailability[]
+  userEntries           UserAnime[]
+  reviews               Review[]
+  forumThreads          ForumThread[]
+  recommendationResults RecommendationResult[]
+
+  @@unique([tmdbId, tmdbType])
+  @@index([title])
+  @@index([status, seasonYear, season])
+  @@index([type, averageScore])
+  @@map("anime")
+}
+
+model Genre {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique @db.VarChar(80)
+  slug      String   @unique @db.VarChar(80)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  anime           AnimeGenre[]
+  userPreferences UserGenrePreference[]
+  tasteScores     TasteGenre[]
+
+  @@map("genres")
+}
+
+model Tag {
+  id          Int         @id @default(autoincrement())
+  name        String      @db.VarChar(100)
+  slug        String      @unique @db.VarChar(100)
+  category    TagCategory @default(OTHER)
+  description String?     @db.Text
+  isSensitive Boolean     @default(false) @map("is_sensitive")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  anime           AnimeTag[]
+  userPreferences UserTagPreference[]
+  tasteScores     TasteTag[]
+
+  @@index([category])
+  @@map("tags")
+}
+
+model Studio {
+  id        Int      @id @default(autoincrement())
+  kitsuId   String?  @unique @map("kitsu_id") @db.VarChar(64)
+  name      String   @unique @db.VarChar(191)
+  slug      String   @unique @db.VarChar(191)
+  website   String?  @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  anime AnimeStudio[]
+
+  @@map("studios")
+}
+
+model AnimeGenre {
+  animeId Int @map("anime_id")
+  genreId Int @map("genre_id")
+
+  anime Anime @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([animeId, genreId])
+  @@index([genreId])
+  @@map("anime_genres")
+}
+
+model AnimeTag {
+  animeId   Int     @map("anime_id")
+  tagId     Int     @map("tag_id")
+  relevance Decimal @default(50) @db.Decimal(5, 2)
+  isSpoiler Boolean @default(false) @map("is_spoiler")
+
+  anime Anime @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  tag   Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([animeId, tagId])
+  @@index([tagId, relevance])
+  @@map("anime_tags")
+}
+
+model AnimeStudio {
+  animeId  Int     @map("anime_id")
+  studioId Int     @map("studio_id")
+  isMain   Boolean @default(false) @map("is_main")
+
+  anime  Anime  @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  studio Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  @@id([animeId, studioId])
+  @@index([studioId])
+  @@map("anime_studios")
+}
+
+// Directional edge used to render the Franchise Map.
+model AnimeRelation {
+  id           Int               @id @default(autoincrement())
+  fromAnimeId  Int               @map("from_anime_id")
+  toAnimeId    Int               @map("to_anime_id")
+  relationType AnimeRelationType @map("relation_type")
+  source       ExternalSource    @default(KITSU)
+  isVerified   Boolean           @default(false) @map("is_verified")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  fromAnime Anime @relation("AnimeRelationFrom", fields: [fromAnimeId], references: [id], onDelete: Cascade)
+  toAnime   Anime @relation("AnimeRelationTo", fields: [toAnimeId], references: [id], onDelete: Cascade)
+
+  @@unique([fromAnimeId, toAnimeId, relationType])
+  @@index([toAnimeId])
+  @@map("anime_relations")
+}
+
+// -----------------------------------------------------------------------------
+// Where to Watch Indonesia
+// -----------------------------------------------------------------------------
+
+model StreamingProvider {
+  id             Int      @id @default(autoincrement())
+  tmdbProviderId Int?     @unique @map("tmdb_provider_id")
+  name           String   @db.VarChar(120)
+  slug           String   @unique @db.VarChar(120)
+  logoUrl        String?  @map("logo_url") @db.VarChar(1000)
+  websiteUrl     String?  @map("website_url") @db.VarChar(1000)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  availability StreamingAvailability[]
+
+  @@map("streaming_providers")
+}
+
+model StreamingAvailability {
+  id               Int              @id @default(autoincrement())
+  animeId          Int              @map("anime_id")
+  providerId       Int              @map("provider_id")
+  countryCode      String           @default("ID") @map("country_code") @db.Char(2)
+  monetizationType MonetizationType @map("monetization_type")
+  watchUrl         String?          @map("watch_url") @db.VarChar(1000)
+  source           ExternalSource   @default(TMDB)
+  verifiedAt       DateTime?        @map("verified_at")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  anime    Anime             @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  provider StreamingProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([animeId, providerId, countryCode, monetizationType])
+  @@index([countryCode, providerId])
+  @@map("streaming_availability")
+}
+
+// -----------------------------------------------------------------------------
+// My List and progress tracking
+// -----------------------------------------------------------------------------
+
+model UserAnime {
+  id               Int        @id @default(autoincrement())
+  userId           Int        @map("user_id")
+  animeId          Int        @map("anime_id")
+  status           ListStatus @default(PLANNING)
+  progressEpisodes Int        @default(0) @map("progress_episodes")
+  score            Int?
+  isFavorite       Boolean    @default(false) @map("is_favorite")
+  rewatchCount     Int        @default(0) @map("rewatch_count")
+  notes            String?    @db.Text
+  visibility       Visibility @default(PUBLIC)
+  startedAt        DateTime?  @map("started_at") @db.Date
+  completedAt      DateTime?  @map("completed_at") @db.Date
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anime Anime @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, animeId])
+  @@index([userId, status])
+  @@index([animeId, status])
+  @@map("user_anime")
+}
+
+// -----------------------------------------------------------------------------
+// NimeMatch preferences and explainable recommendation results
+// -----------------------------------------------------------------------------
+
+model UserPreference {
+  id                      Int          @id @default(autoincrement())
+  userId                  Int          @unique @map("user_id")
+  preferredPacing         AnimePacing? @map("preferred_pacing")
+  defaultAvailableMinutes Int?         @map("default_available_minutes")
+  maxEpisodes             Int?         @map("max_episodes")
+  minEpisodeDuration      Int?         @map("min_episode_duration")
+  maxEpisodeDuration      Int?         @map("max_episode_duration")
+  hideAdultContent        Boolean      @default(true) @map("hide_adult_content")
+  hideSpoilers            Boolean      @default(true) @map("hide_spoilers")
+  createdAt               DateTime     @default(now()) @map("created_at")
+  updatedAt               DateTime     @updatedAt @map("updated_at")
+
+  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  genrePreferences UserGenrePreference[]
+  tagPreferences   UserTagPreference[]
+
+  @@map("user_preferences")
+}
+
+model UserGenrePreference {
+  id           Int              @id @default(autoincrement())
+  preferenceId Int              @map("preference_id")
+  genreId      Int              @map("genre_id")
+  signal       PreferenceSignal @default(LIKE)
+  weight       Decimal          @default(1) @db.Decimal(4, 2)
+
+  preference UserPreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+  genre      Genre          @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@unique([preferenceId, genreId])
+  @@index([genreId, signal])
+  @@map("user_genre_preferences")
+}
+
+model UserTagPreference {
+  id           Int              @id @default(autoincrement())
+  preferenceId Int              @map("preference_id")
+  tagId        Int              @map("tag_id")
+  signal       PreferenceSignal @default(LIKE)
+  weight       Decimal          @default(1) @db.Decimal(4, 2)
+
+  preference UserPreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+  tag        Tag            @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([preferenceId, tagId])
+  @@index([tagId, signal])
+  @@map("user_tag_preferences")
+}
+
+model RecommendationSession {
+  id               Int          @id @default(autoincrement())
+  userId           Int?         @map("user_id")
+  availableMinutes Int?         @map("available_minutes")
+  preferredPacing  AnimePacing? @map("preferred_pacing")
+  criteria         Json
+  createdAt        DateTime     @default(now()) @map("created_at")
+
+  user    User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  results RecommendationResult[]
+
+  @@index([userId, createdAt])
+  @@map("recommendation_sessions")
+}
+
+model RecommendationResult {
+  id         Int       @id @default(autoincrement())
+  sessionId  Int       @map("session_id")
+  animeId    Int       @map("anime_id")
+  matchScore Decimal   @map("match_score") @db.Decimal(5, 2)
+  rank       Int
+  reasons    Json
+  selectedAt DateTime? @map("selected_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  session RecommendationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  anime   Anime                 @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, animeId])
+  @@index([animeId, matchScore])
+  @@map("recommendation_results")
+}
+
+// Admin-configurable weights. The application must ensure active weights total 100.
+model RecommendationWeight {
+  id          Int         @id @default(autoincrement())
+  factor      MatchFactor @unique
+  weight      Decimal     @db.Decimal(5, 2)
+  description String?     @db.VarChar(255)
+  isActive    Boolean     @default(true) @map("is_active")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  @@map("recommendation_weights")
+}
+
+// -----------------------------------------------------------------------------
+// Taste DNA and user compatibility
+// -----------------------------------------------------------------------------
+
+model TasteProfile {
+  id              Int          @id @default(autoincrement())
+  userId          Int          @unique @map("user_id")
+  preferredPacing AnimePacing? @map("preferred_pacing")
+  averageScore    Decimal?     @map("average_score") @db.Decimal(4, 2)
+  completionRate  Decimal?     @map("completion_rate") @db.Decimal(5, 2)
+  totalAnime      Int          @default(0) @map("total_anime")
+  totalEpisodes   Int          @default(0) @map("total_episodes")
+  calculatedAt    DateTime     @default(now()) @map("calculated_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  genres TasteGenre[]
+  tags   TasteTag[]
+
+  @@map("taste_profiles")
+}
+
+model TasteGenre {
+  id             Int     @id @default(autoincrement())
+  tasteProfileId Int     @map("taste_profile_id")
+  genreId        Int     @map("genre_id")
+  score          Decimal @db.Decimal(5, 2)
+  sampleCount    Int     @default(0) @map("sample_count")
+  rank           Int?
+
+  tasteProfile TasteProfile @relation(fields: [tasteProfileId], references: [id], onDelete: Cascade)
+  genre        Genre        @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@unique([tasteProfileId, genreId])
+  @@index([genreId, score])
+  @@map("taste_genres")
+}
+
+model TasteTag {
+  id             Int     @id @default(autoincrement())
+  tasteProfileId Int     @map("taste_profile_id")
+  tagId          Int     @map("tag_id")
+  score          Decimal @db.Decimal(5, 2)
+  sampleCount    Int     @default(0) @map("sample_count")
+  rank           Int?
+
+  tasteProfile TasteProfile @relation(fields: [tasteProfileId], references: [id], onDelete: Cascade)
+  tag          Tag          @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([tasteProfileId, tagId])
+  @@index([tagId, score])
+  @@map("taste_tags")
+}
+
+model TasteCompatibility {
+  id           Int      @id @default(autoincrement())
+  userAId      Int      @map("user_a_id")
+  userBId      Int      @map("user_b_id")
+  score        Decimal  @db.Decimal(5, 2)
+  details      Json?
+  calculatedAt DateTime @default(now()) @map("calculated_at")
+
+  userA User @relation("TasteCompatibilityUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB User @relation("TasteCompatibilityUserB", fields: [userBId], references: [id], onDelete: Cascade)
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+  @@map("taste_compatibilities")
+}
+
+// -----------------------------------------------------------------------------
+// Reviews, forums, and NimeGuard
+// -----------------------------------------------------------------------------
+
+model Review {
+  id              Int              @id @default(autoincrement())
+  userId          Int              @map("user_id")
+  animeId         Int              @map("anime_id")
+  rating          Int
+  title           String?          @db.VarChar(191)
+  body            String           @db.Text
+  containsSpoiler Boolean          @default(false) @map("contains_spoiler")
+  spoilerEpisode  Int?             @map("spoiler_episode")
+  status          ModerationStatus @default(PUBLISHED)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anime Anime        @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  likes ReviewLike[]
+
+  @@unique([userId, animeId])
+  @@index([animeId, status, createdAt])
+  @@map("reviews")
+}
+
+model ReviewLike {
+  userId    Int      @map("user_id")
+  reviewId  Int      @map("review_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@id([userId, reviewId])
+  @@index([reviewId])
+  @@map("review_likes")
+}
+
+model ForumThread {
+  id        Int              @id @default(autoincrement())
+  userId    Int              @map("user_id")
+  animeId   Int?             @map("anime_id")
+  title     String           @db.VarChar(191)
+  category  ForumCategory    @default(DISCUSSION)
+  status    ModerationStatus @default(PUBLISHED)
+  viewCount Int              @default(0) @map("view_count")
+  isPinned  Boolean          @default(false) @map("is_pinned")
+  isLocked  Boolean          @default(false) @map("is_locked")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anime         Anime?               @relation(fields: [animeId], references: [id], onDelete: SetNull)
+  posts         ForumPost[]
+  subscriptions ThreadSubscription[]
+
+  @@index([category, status, updatedAt])
+  @@index([animeId, updatedAt])
+  @@map("forum_threads")
+}
+
+model ForumPost {
+  id              Int              @id @default(autoincrement())
+  threadId        Int              @map("thread_id")
+  userId          Int              @map("user_id")
+  parentPostId    Int?             @map("parent_post_id")
+  body            String           @db.Text
+  containsSpoiler Boolean          @default(false) @map("contains_spoiler")
+  spoilerEpisode  Int?             @map("spoiler_episode")
+  status          ModerationStatus @default(PUBLISHED)
+  isEdited        Boolean          @default(false) @map("is_edited")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  thread     ForumThread     @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentPost ForumPost?      @relation("ForumPostReplies", fields: [parentPostId], references: [id], onDelete: SetNull)
+  replies    ForumPost[]     @relation("ForumPostReplies")
+  likes      ForumPostLike[]
+
+  @@index([threadId, status, createdAt])
+  @@index([userId, createdAt])
+  @@map("forum_posts")
+}
+
+model ForumPostLike {
+  userId    Int      @map("user_id")
+  postId    Int      @map("post_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post ForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([postId])
+  @@map("forum_post_likes")
+}
+
+model ThreadSubscription {
+  userId    Int      @map("user_id")
+  threadId  Int      @map("thread_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thread ForumThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@id([userId, threadId])
+  @@index([threadId])
+  @@map("thread_subscriptions")
+}
+
+// -----------------------------------------------------------------------------
+// External API cache and synchronization audit
+// -----------------------------------------------------------------------------
+
+model ApiCache {
+  key       String         @id @db.VarChar(191)
+  source    ExternalSource
+  payload   Json
+  expiresAt DateTime       @map("expires_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  @@index([source, expiresAt])
+  @@map("api_cache")
+}
+
+model SyncJob {
+  id           Int            @id @default(autoincrement())
+  source       ExternalSource
+  resource     String         @db.VarChar(100)
+  status       SyncStatus     @default(RUNNING)
+  cursor       String?        @db.VarChar(500)
+  fetchedCount Int            @default(0) @map("fetched_count")
+  createdCount Int            @default(0) @map("created_count")
+  updatedCount Int            @default(0) @map("updated_count")
+  failedCount  Int            @default(0) @map("failed_count")
+  errorMessage String?        @map("error_message") @db.Text
+  startedAt    DateTime       @default(now()) @map("started_at")
+  completedAt  DateTime?      @map("completed_at")
+
+  @@index([source, status, startedAt])
+  @@map("sync_jobs")
 }

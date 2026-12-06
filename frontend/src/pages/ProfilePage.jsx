@@ -2,10 +2,9 @@ import AnimeCard from '../components/AnimeCard'
 import Icon from '../components/Icon'
 import { PosterArt, SectionHeader } from '../components/UI'
 import { useApp } from '../context/AppContext'
-import { animeData } from '../data/animeData'
 
 export default function ProfilePage({ navigate }) {
-  const { currentUser, myList, favorites, reviews, listIsPublic } = useApp()
+  const { animeData, currentUser, myList, favorites, reviews, listIsPublic } = useApp()
 
   if (!currentUser) {
     return (
@@ -18,7 +17,14 @@ export default function ProfilePage({ navigate }) {
   const favoriteAnime = favorites.map((id) => animeData.find((anime) => anime.id === id)).filter(Boolean)
   const completed = myList.filter((item) => item.status === 'Completed').length
   const episodes = myList.reduce((sum, item) => sum + item.progress, 0)
-  const latest = myList.slice(0, 3).map((item) => ({ ...item, anime: animeData.find((anime) => anime.id === item.animeId) }))
+  const latest = myList.slice(0, 3).map((item) => ({ ...item, anime: animeData.find((anime) => anime.id === item.animeId) })).filter((item) => item.anime)
+  const genreCounts = myList
+    .map((item) => animeData.find((anime) => anime.id === item.animeId))
+    .filter(Boolean)
+    .flatMap((anime) => anime.genres)
+    .reduce((counts, genre) => ({ ...counts, [genre]: (counts[genre] || 0) + 1 }), {})
+  const genreRanking = Object.entries(genreCounts).sort((a, b) => b[1] - a[1]).slice(0, 3)
+  const highestGenreCount = genreRanking[0]?.[1] || 1
 
   return (
     <div className="profile-page">
@@ -43,14 +49,14 @@ export default function ProfilePage({ navigate }) {
             <section className="profile-section">
               <SectionHeader title="Aktivitas terbaru" />
               <div className="activity-list">
-                {latest.map((item, index) => <article key={item.animeId}><span className="activity-line"><i /></span><PosterArt anime={item.anime} size="micro" /><div><p>{index === 0 ? 'Memperbarui progres' : index === 1 ? 'Memberi skor' : 'Menambahkan ke list'} <button onClick={() => navigate(`/anime/${item.animeId}`)}>{item.anime.title}</button></p><small>{index + 1} hari lalu</small></div>{index === 0 && <strong>Episode {item.progress}</strong>}</article>)}
+                {latest.map((item, index) => <article key={item.animeId}><span className="activity-line"><i /></span><PosterArt anime={item.anime} size="micro" /><div><p>{index === 0 ? 'Memperbarui progres' : index === 1 ? 'Memberi skor' : 'Menambahkan ke list'} <button onClick={() => navigate(`/anime/${item.anime.slug}`)}>{item.anime.title}</button></p><small>{index + 1} hari lalu</small></div>{index === 0 && <strong>Episode {item.progress}</strong>}</article>)}
               </div>
             </section>
           </div>
 
           <aside className="profile-side-column">
             <section><h3>Tentang</h3><div className="profile-detail"><Icon name="user" /><span><small>Nama</small><strong>{currentUser.name}</strong></span></div><div className="profile-detail"><Icon name="calendar" /><span><small>Bergabung</small><strong>{currentUser.joined}</strong></span></div><div className="profile-detail"><Icon name={listIsPublic ? 'globe' : 'lock'} /><span><small>Visibilitas list</small><strong>{listIsPublic ? 'Publik' : 'Privat'}</strong></span></div></section>
-            <section><h3>Genre teratas</h3><div className="genre-ranking"><span><i style={{ width: '88%' }} />Fantasy <strong>12</strong></span><span><i style={{ width: '67%' }} />Drama <strong>9</strong></span><span><i style={{ width: '51%' }} />Sci-Fi <strong>7</strong></span></div></section>
+            <section><h3>Genre teratas</h3>{genreRanking.length ? <div className="genre-ranking">{genreRanking.map(([genre, count]) => <span key={genre}><i style={{ width: `${count / highestGenreCount * 100}%` }} />{genre} <strong>{count}</strong></span>)}</div> : <p className="muted">Tambahkan anime ke list untuk melihat statistik genre.</p>}</section>
           </aside>
         </div>
       </div>

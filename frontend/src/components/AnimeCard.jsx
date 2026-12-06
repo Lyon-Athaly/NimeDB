@@ -9,14 +9,14 @@ export default function AnimeCard({ anime, navigate, rank, wide = false }) {
 
   return (
     <article className={`anime-card ${wide ? 'wide' : ''}`}>
-      <button className="poster-button" type="button" onClick={() => navigate(`/anime/${anime.id}`)} aria-label={`Buka ${anime.title}`}>
+      <button className="poster-button" type="button" onClick={() => navigate(`/anime/${anime.slug}`)} aria-label={`Buka ${anime.title}`}>
         <PosterArt anime={anime} />
         {rank && <span className="rank-badge">#{rank}</span>}
         <span className="card-score"><Score value={anime.score} compact /></span>
       </button>
       <div className="anime-card-body">
         <div className="anime-card-title-row">
-          <button className="title-link" onClick={() => navigate(`/anime/${anime.id}`)}>{anime.title}</button>
+          <button className="title-link" onClick={() => navigate(`/anime/${anime.slug}`)}>{anime.title}</button>
           <button
             className={`heart-button ${isFavorite ? 'active' : ''}`}
             type="button"
@@ -26,7 +26,7 @@ export default function AnimeCard({ anime, navigate, rank, wide = false }) {
             <Icon name="heart" size={18} fill={isFavorite ? 'currentColor' : 'none'} />
           </button>
         </div>
-        <p>{anime.type} · {anime.year} · {anime.episodes} eps</p>
+        <p>{anime.type} · {anime.year || '—'} · {anime.episodes || '?'} eps</p>
         <div className="genre-line">
           {anime.genres.slice(0, 2).map((genre) => <span key={genre}>{genre}</span>)}
         </div>

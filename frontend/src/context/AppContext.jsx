@@ -1,23 +1,18 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { initialReviews, initialThreads, producers } from '../data/animeData'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { getAnimeList } from '../services/api'
 
 const AppContext = createContext(null)
 
-const starterList = [
-  { animeId: 'astral-bloom', status: 'Watching', progress: 8, score: 9, addedAt: '2026-11-18' },
-  { animeId: 'after-rain-cafe', status: 'Completed', progress: 12, score: 9, addedAt: '2026-10-04' },
-  { animeId: 'silent-frequency', status: 'Watching', progress: 6, score: 8, addedAt: '2026-11-09' },
-  { animeId: 'garden-of-machines', status: 'Plan to Watch', progress: 0, score: 0, addedAt: '2026-11-25' },
-]
+const starterList = []
 
 const starterUser = {
   id: 1,
-  name: 'Sandfreni Az',
-  username: 'FreniAz',
-  email: 'demo@nimedb.id',
-  avatar: 'FA',
+  name: 'Pengguna NimeDB',
+  username: 'member',
+  email: '',
+  avatar: 'ND',
   role: 'Member',
-  joined: 'November 2026',
+  joined: new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(new Date()),
   bio: 'Menjelajahi cerita baru, satu episode dalam satu waktu.',
 }
 
@@ -31,23 +26,60 @@ function readStorage(key, fallback) {
 }
 
 export function AppProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(() => readStorage('nimedb-user', starterUser))
-  const [myList, setMyList] = useState(() => readStorage('nimedb-list', starterList))
-  const [favorites, setFavorites] = useState(() => readStorage('nimedb-favorites', ['astral-bloom', 'after-rain-cafe']))
-  const [reviews, setReviews] = useState(() => readStorage('nimedb-reviews', initialReviews))
-  const [threads, setThreads] = useState(() => readStorage('nimedb-threads', initialThreads))
-  const [campaigns, setCampaigns] = useState(producers)
+  const [currentUser, setCurrentUser] = useState(() => readStorage('nimedb-user-v2', null))
+  const [myList, setMyList] = useState(() => readStorage('nimedb-list-v2', starterList))
+  const [favorites, setFavorites] = useState(() => readStorage('nimedb-favorites-v2', []))
+  const [reviews, setReviews] = useState(() => readStorage('nimedb-reviews-v2', []))
+  const [threads, setThreads] = useState(() => readStorage('nimedb-threads-v2', []))
+  const [campaigns, setCampaigns] = useState(() => readStorage('nimedb-campaigns-v2', []))
+  const [animeData, setAnimeData] = useState([])
+  const [catalogTotal, setCatalogTotal] = useState(0)
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [catalogError, setCatalogError] = useState('')
   const [listIsPublic, setListIsPublic] = useState(true)
   const [toast, setToast] = useState(null)
 
-  useEffect(() => localStorage.setItem('nimedb-list', JSON.stringify(myList)), [myList])
-  useEffect(() => localStorage.setItem('nimedb-favorites', JSON.stringify(favorites)), [favorites])
-  useEffect(() => localStorage.setItem('nimedb-reviews', JSON.stringify(reviews)), [reviews])
-  useEffect(() => localStorage.setItem('nimedb-threads', JSON.stringify(threads)), [threads])
+  useEffect(() => localStorage.setItem('nimedb-list-v2', JSON.stringify(myList)), [myList])
+  useEffect(() => localStorage.setItem('nimedb-favorites-v2', JSON.stringify(favorites)), [favorites])
+  useEffect(() => localStorage.setItem('nimedb-reviews-v2', JSON.stringify(reviews)), [reviews])
+  useEffect(() => localStorage.setItem('nimedb-threads-v2', JSON.stringify(threads)), [threads])
+  useEffect(() => localStorage.setItem('nimedb-campaigns-v2', JSON.stringify(campaigns)), [campaigns])
   useEffect(() => {
-    if (currentUser) localStorage.setItem('nimedb-user', JSON.stringify(currentUser))
-    else localStorage.removeItem('nimedb-user')
+    if (currentUser) localStorage.setItem('nimedb-user-v2', JSON.stringify(currentUser))
+    else localStorage.removeItem('nimedb-user-v2')
   }, [currentUser])
+
+  const loadCatalog = useCallback(async (signal) => {
+    setCatalogLoading(true)
+    setCatalogError('')
+
+    try {
+      const firstPage = await getAnimeList({ page: 1, limit: 50, sort: 'rating' }, { signal })
+      const remainingPages = Array.from(
+        { length: Math.max(0, firstPage.meta.totalPages - 1) },
+        (_, index) => index + 2,
+      )
+      const remaining = await Promise.all(
+        remainingPages.map((page) => getAnimeList({ page, limit: 50, sort: 'rating' }, { signal })),
+      )
+      const merged = [firstPage, ...remaining].flatMap((result) => result.data)
+
+      setAnimeData([...new Map(merged.map((anime) => [anime.id, anime])).values()])
+      setCatalogTotal(firstPage.meta.total)
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        setCatalogError(error.message || 'Katalog anime gagal dimuat.')
+      }
+    } finally {
+      if (!signal?.aborted) setCatalogLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadCatalog(controller.signal)
+    return () => controller.abort()
+  }, [loadCatalog])
 
   useEffect(() => {
     if (!toast) return undefined
@@ -199,7 +231,8 @@ export function AppProvider({ children }) {
   }
 
   const login = ({ email }) => {
-    setCurrentUser({ ...starterUser, email })
+    const username = email.split('@')[0] || 'member'
+    setCurrentUser({ ...starterUser, email, username, name: username, avatar: username.slice(0, 2).toUpperCase() })
     notify('Selamat datang kembali di NimeDB')
   }
 
@@ -222,6 +255,10 @@ export function AppProvider({ children }) {
   const value = useMemo(
     () => ({
       currentUser,
+      animeData,
+      catalogTotal,
+      catalogLoading,
+      catalogError,
       myList,
       favorites,
       reviews,
@@ -230,6 +267,7 @@ export function AppProvider({ children }) {
       listIsPublic,
       toast,
       setListIsPublic,
+      reloadCatalog: () => loadCatalog(),
       notify,
       addToList,
       updateListItem,
@@ -247,7 +285,7 @@ export function AppProvider({ children }) {
       register,
       logout,
     }),
-    [currentUser, myList, favorites, reviews, threads, campaigns, listIsPublic, toast],
+    [currentUser, animeData, catalogTotal, catalogLoading, catalogError, myList, favorites, reviews, threads, campaigns, listIsPublic, toast, loadCatalog],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

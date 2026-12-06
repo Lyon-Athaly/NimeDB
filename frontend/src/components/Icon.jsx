@@ -36,6 +36,8 @@ const iconPaths = {
   lock: ['M5 11h14v10H5V11Z', 'M8 11V7a4 4 0 0 1 8 0v4'],
   globe: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M2 12h20', 'M12 2a15 15 0 0 1 0 20', 'M12 2a15 15 0 0 0 0 20'],
   upload: ['M12 16V4', 'm7 9 5-5 5 5', 'M4 20h16'],
+  database: ['M4 6c0 2 16 2 16 0s-16-2-16 0Z', 'M4 6v6c0 2 16 2 16 0V6', 'M4 12v6c0 2 16 2 16 0v-6'],
+  alert: ['M12 9v4', 'M12 17h.01', 'M10.3 3.8 2.2 18h19.6L13.7 3.8a2 2 0 0 0-3.4 0Z'],
 }
 
 export default function Icon({ name, size = 20, className = '', fill = 'none', strokeWidth = 1.8 }) {

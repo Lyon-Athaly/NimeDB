@@ -11,7 +11,7 @@ export function Logo({ compact = false }) {
 
 export function PosterArt({ anime, size = 'card', className = '' }) {
   if (!anime) return <div className={`poster-art ${size} ${className}`} />
-  const [dark, accent, light] = anime.colors
+  const [dark, accent, light] = anime.colors || ['#12352a', '#58d492', '#dfffe9']
   return (
     <div
       className={`poster-art ${size} ${className}`}
@@ -19,24 +19,42 @@ export function PosterArt({ anime, size = 'card', className = '' }) {
       role="img"
       aria-label={`Poster ${anime.title}`}
     >
-      <span className="poster-orbit orbit-one" />
-      <span className="poster-orbit orbit-two" />
-      <span className="poster-symbol">{anime.symbol}</span>
-      <div className="poster-copy">
-        <small>NimeDB original</small>
-        <strong>{anime.title}</strong>
-        <span>{anime.japaneseTitle}</span>
-      </div>
+      {anime.posterUrl ? (
+        <img className="poster-image" src={anime.posterUrl} alt={`Poster ${anime.title}`} loading="lazy" />
+      ) : (
+        <>
+          <span className="poster-orbit orbit-one" />
+          <span className="poster-orbit orbit-two" />
+          <span className="poster-symbol">{anime.symbol}</span>
+          <div className="poster-copy">
+            <small>NimeDB</small>
+            <strong>{anime.title}</strong>
+            <span>{anime.japaneseTitle}</span>
+          </div>
+        </>
+      )}
     </div>
   )
 }
 
 export function Score({ value, compact = false }) {
+  const numericValue = Number(value)
   return (
     <span className={`score ${compact ? 'compact' : ''}`}>
       <Icon name="star" size={compact ? 13 : 15} fill="currentColor" />
-      {Number(value).toFixed(2)}
+      {Number.isFinite(numericValue) && numericValue > 0 ? numericValue.toFixed(2) : '—'}
     </span>
+  )
+}
+
+export function PageState({ type = 'loading', title, description, action, onAction }) {
+  return (
+    <div className={`page-state ${type}`}>
+      {type === 'loading' ? <span className="loading-spinner" /> : <Icon name="alert" size={28} />}
+      <h2>{title}</h2>
+      {description && <p>{description}</p>}
+      {action && <button className="button primary small" onClick={onAction}>{action}</button>}
+    </div>
   )
 }
 

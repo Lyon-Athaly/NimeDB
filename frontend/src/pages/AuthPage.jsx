@@ -4,7 +4,7 @@ import { Logo } from '../components/UI'
 import { useApp } from '../context/AppContext'
 
 export default function AuthPage({ mode, navigate }) {
-  const { login, register } = useApp()
+  const { login, register, catalogTotal } = useApp()
   const [showPassword, setShowPassword] = useState(false)
   const [form, setForm] = useState({ name: '', username: '', email: '', password: '', confirmPassword: '' })
   const [error, setError] = useState('')
@@ -22,10 +22,8 @@ export default function AuthPage({ mode, navigate }) {
       return
     }
     if (form.password.length < 8) return setError('Password minimal 8 karakter.')
-    if (isLogin && form.email === 'demo@nimedb.id' && form.password !== 'nimedb123') return setError('Email atau password salah. Silakan periksa kembali.')
     if (isRegister) {
       if (!form.name.trim() || !form.username.trim()) return setError('Nama dan username wajib diisi.')
-      if (form.email === 'demo@nimedb.id') return setError('Email sudah pernah digunakan. Silakan masuk atau gunakan email lain.')
       if (form.password !== form.confirmPassword) return setError('Konfirmasi password belum sama.')
       register(form)
     } else login(form)
@@ -34,7 +32,7 @@ export default function AuthPage({ mode, navigate }) {
 
   if (mode === 'forgot' && sent) {
     return (
-      <div className="auth-page"><div className="auth-success"><span><Icon name="send" size={28} /></span><h1>Periksa email kamu</h1><p>Kami telah mengirim tautan reset password ke <strong>{form.email}</strong>. Tautan berlaku selama 30 menit.</p><button className="button primary full" onClick={() => navigate('/login')}>Kembali ke halaman masuk</button></div></div>
+      <div className="auth-page"><div className="auth-success"><span><Icon name="send" size={28} /></span><h1>Permintaan telah dicatat</h1><p>Pengiriman email reset untuk <strong>{form.email}</strong> akan tersedia setelah modul autentikasi backend diaktifkan.</p><button className="button primary full" onClick={() => navigate('/login')}>Kembali ke halaman masuk</button></div></div>
     )
   }
 
@@ -42,7 +40,7 @@ export default function AuthPage({ mode, navigate }) {
     <div className="auth-page">
       <section className="auth-visual">
         <button onClick={() => navigate('/')}><Logo /></button>
-        <div className="auth-visual-copy"><span className="eyebrow">Komunitas anime Indonesia</span><h2>Simpan setiap cerita yang ingin kamu ingat.</h2><p>Buat list, bagikan review, dan temukan teman diskusi dengan minat yang sama.</p><div className="auth-proof"><div className="avatar-stack"><span>AN</span><span>RO</span><span>SF</span><span>+284K</span></div><span>member sudah bergabung</span></div></div>
+        <div className="auth-visual-copy"><span className="eyebrow">Komunitas anime Indonesia</span><h2>Simpan setiap cerita yang ingin kamu ingat.</h2><p>Buat list, bagikan review, dan temukan teman diskusi dengan minat yang sama.</p><div className="auth-proof"><span>{catalogTotal} judul anime telah tersinkronisasi</span></div></div>
         <div className="auth-art"><span className="auth-moon" /><span className="auth-ring one" /><span className="auth-ring two" /><span className="auth-star s1">✦</span><span className="auth-star s2">✦</span></div>
       </section>
       <section className="auth-form-side">
@@ -56,7 +54,7 @@ export default function AuthPage({ mode, navigate }) {
           {isRegister && <label><span>Konfirmasi password</span><div className="input-with-icon"><Icon name="lock" /><input type={showPassword ? 'text' : 'password'} value={form.confirmPassword} onChange={(event) => setForm({ ...form, confirmPassword: event.target.value })} placeholder="Ulangi password" /></div></label>}
           {isLogin && <div className="auth-options"><label><input type="checkbox" /> Ingat saya</label><button type="button" onClick={() => navigate('/forgot-password')}>Lupa password?</button></div>}
           <button className="button primary full auth-submit">{isLogin ? 'Masuk' : isRegister ? 'Buat Akun' : 'Kirim Tautan Reset'} <Icon name="chevronRight" /></button>
-          {isLogin && <div className="demo-credentials"><strong>Akun demo</strong><span>Email: demo@nimedb.id</span><span>Password: nimedb123</span></div>}
+          <div className="demo-credentials"><strong>Mode pengembangan</strong><span>Autentikasi saat ini masih disimpan secara lokal.</span></div>
           <p className="auth-switch">{isLogin ? 'Belum punya akun?' : isRegister ? 'Sudah punya akun?' : 'Sudah ingat password?'} <button type="button" onClick={() => navigate(isLogin ? '/register' : '/login')}>{isLogin ? 'Daftar sekarang' : 'Masuk di sini'}</button></p>
         </form>
       </section>

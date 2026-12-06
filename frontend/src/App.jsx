@@ -1,5 +1,4 @@
 import AppShell from './components/AppShell'
-import { animeData } from './data/animeData'
 import { useApp } from './context/AppContext'
 import { useRoute } from './hooks/useRoute'
 import AnimeDetailPage from './pages/AnimeDetailPage'
@@ -30,8 +29,8 @@ export default function App() {
   else if (pathname === '/profile') page = <ProfilePage navigate={navigate} />
   else if (pathname === '/studio') page = <StudioPage navigate={navigate} />
   else if (pathname.startsWith('/anime/')) {
-    const anime = animeData.find((item) => item.id === pathname.split('/')[2])
-    page = anime ? <AnimeDetailPage anime={anime} navigate={navigate} /> : <NotFoundPage navigate={navigate} />
+    const slug = decodeURIComponent(pathname.split('/')[2] || '')
+    page = <AnimeDetailPage slug={slug} navigate={navigate} />
   } else if (pathname.startsWith('/forum/')) {
     const thread = threads.find((item) => item.id === decodeURIComponent(pathname.split('/')[2]))
     page = thread ? <ThreadPage thread={thread} navigate={navigate} /> : <NotFoundPage navigate={navigate} />

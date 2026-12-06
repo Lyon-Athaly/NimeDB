@@ -7,6 +7,10 @@ export default function StudioPage() {
   const { campaigns, createCampaign } = useApp()
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState({ title: '', studio: '', format: 'TV', synopsis: '', startDate: '', endDate: '' })
+  const totalImpressions = campaigns.reduce((sum, campaign) => sum + Number(campaign.impressions || 0), 0)
+  const totalClicks = campaigns.reduce((sum, campaign) => sum + Number(campaign.clicks || 0), 0)
+  const averageCtr = totalImpressions > 0 ? totalClicks / totalImpressions * 100 : 0
+  const activeCampaigns = campaigns.filter((campaign) => campaign.status === 'Aktif').length
 
   const submit = (event) => {
     event.preventDefault()
@@ -21,7 +25,7 @@ export default function StudioPage() {
       <section className="studio-hero"><div className="container"><div><span className="eyebrow">NimeDB for Studios</span><h1>Promosikan anime kepada audiens yang tepat.</h1><p>Kelola kampanye, pantau performa, dan bangun percakapan bersama komunitas anime aktif.</p><button className="button primary" onClick={() => setModalOpen(true)}><Icon name="plus" /> Buat Kampanye</button></div><div className="studio-visual"><span className="studio-chart-bar b1" /><span className="studio-chart-bar b2" /><span className="studio-chart-bar b3" /><span className="studio-chart-bar b4" /><Icon name="chart" size={42} /></div></div></section>
       <div className="container studio-content">
         <div className="studio-heading"><div><h2>Dashboard Promosi</h2><p>Ringkasan performa kampanye selama 30 hari terakhir.</p></div><select><option>30 hari terakhir</option><option>90 hari terakhir</option></select></div>
-        <section className="campaign-stats"><article><span><Icon name="eye" /></span><div><small>Total impresi</small><strong>74.0K</strong><em>↑ 18.2%</em></div></article><article><span><Icon name="users" /></span><div><small>Klik kampanye</small><strong>10.2K</strong><em>↑ 12.4%</em></div></article><article><span><Icon name="chart" /></span><div><small>Rata-rata CTR</small><strong>13.8%</strong><em>↑ 2.1%</em></div></article><article><span><Icon name="bookmark" /></span><div><small>Ditambahkan ke list</small><strong>3.4K</strong><em>↑ 9.7%</em></div></article></section>
+        <section className="campaign-stats"><article><span><Icon name="eye" /></span><div><small>Total impresi</small><strong>{totalImpressions}</strong></div></article><article><span><Icon name="users" /></span><div><small>Klik kampanye</small><strong>{totalClicks}</strong></div></article><article><span><Icon name="chart" /></span><div><small>Rata-rata CTR</small><strong>{averageCtr.toFixed(1)}%</strong></div></article><article><span><Icon name="bookmark" /></span><div><small>Kampanye aktif</small><strong>{activeCampaigns}</strong></div></article></section>
         <section className="campaign-table-card"><header><div><h3>Kampanye anime</h3><p>Pantau dan kelola anime yang sedang dipromosikan.</p></div><button className="button secondary small" onClick={() => setModalOpen(true)}><Icon name="plus" /> Kampanye baru</button></header><div className="campaign-table-wrap"><table><thead><tr><th>Judul anime</th><th>Status</th><th>Impresi</th><th>Klik</th><th>CTR</th><th /></tr></thead><tbody>{campaigns.map((campaign) => <tr key={`${campaign.title}-${campaign.status}`}><td><span className="campaign-icon"><Icon name="play" /></span><strong>{campaign.title}</strong></td><td><span className={`campaign-status ${campaign.status.toLowerCase().replaceAll(' ', '-')}`}>{campaign.status}</span></td><td>{campaign.impressions}</td><td>{campaign.clicks}</td><td><strong>{campaign.ctr}</strong></td><td><button className="icon-button"><Icon name="settings" size={17} /></button></td></tr>)}</tbody></table></div></section>
       </div>
 

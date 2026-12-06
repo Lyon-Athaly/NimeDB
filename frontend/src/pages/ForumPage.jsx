@@ -2,21 +2,21 @@ import { useMemo, useState } from 'react'
 import Icon from '../components/Icon'
 import { EmptyState, Modal } from '../components/UI'
 import { useApp } from '../context/AppContext'
-import { animeData } from '../data/animeData'
 
 const forumCategories = [
-  { name: 'General', icon: 'message', description: 'Obrolan umum seputar anime', count: '12.4K' },
-  { name: 'Episode', icon: 'play', description: 'Bahas episode terbaru', count: '8.7K' },
-  { name: 'Theory', icon: 'compass', description: 'Teori dan analisis cerita', count: '4.1K' },
-  { name: 'Recommendation', icon: 'star', description: 'Temukan tontonan berikutnya', count: '6.9K' },
+  { name: 'General', icon: 'message', description: 'Obrolan umum seputar anime' },
+  { name: 'Episode', icon: 'play', description: 'Bahas episode terbaru' },
+  { name: 'Theory', icon: 'compass', description: 'Teori dan analisis cerita' },
+  { name: 'Recommendation', icon: 'star', description: 'Temukan tontonan berikutnya' },
 ]
 
 export default function ForumPage({ navigate, searchParams }) {
-  const { threads, addThread } = useApp()
+  const { animeData, threads, addThread } = useApp()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [modalOpen, setModalOpen] = useState(Boolean(searchParams.get('anime')))
   const [form, setForm] = useState({ animeId: searchParams.get('anime') || '', title: '', category: 'Discussion', text: '' })
+  const activeMembers = [...new Map(threads.map((thread) => [thread.author, { name: thread.author, avatar: thread.avatar }])).values()].slice(0, 4)
 
   const filtered = useMemo(() => {
     const normalized = query.toLowerCase().trim()
@@ -36,13 +36,13 @@ export default function ForumPage({ navigate, searchParams }) {
       <section className="forum-hero">
         <div className="container forum-hero-content">
           <div><span className="eyebrow">Komunitas NimeDB</span><h1>Ruang Diskusi Anime</h1><p>Bagikan pendapat, temukan teori baru, dan bertemu sesama penggemar.</p><button className="button primary" onClick={() => setModalOpen(true)}><Icon name="plus" /> Buat Thread Baru</button></div>
-          <div className="forum-hero-visual"><span className="chat-bubble b1">Episode 8 keren!</span><span className="chat-bubble b2">Ada teori baru ✦</span><span className="chat-bubble b3">Rekomendasi dong?</span><div className="forum-orb"><Icon name="message" size={43} /></div></div>
+          <div className="forum-hero-visual"><span className="chat-bubble b1">Diskusi episode</span><span className="chat-bubble b2">Teori & analisis</span><span className="chat-bubble b3">Rekomendasi anime</span><div className="forum-orb"><Icon name="message" size={43} /></div></div>
         </div>
       </section>
 
       <div className="container forum-content">
         <section className="forum-category-grid">
-          {forumCategories.map((item) => <button key={item.name} onClick={() => setCategory(item.name === 'General' ? 'All' : item.name)} className={category === item.name || (item.name === 'General' && category === 'All') ? 'active' : ''}><span><Icon name={item.icon} /></span><div><strong>{item.name}</strong><small>{item.description}</small></div><em>{item.count}</em></button>)}
+          {forumCategories.map((item) => <button key={item.name} onClick={() => setCategory(item.name === 'General' ? 'All' : item.name)} className={category === item.name || (item.name === 'General' && category === 'All') ? 'active' : ''}><span><Icon name={item.icon} /></span><div><strong>{item.name}</strong><small>{item.description}</small></div><em>{item.name === 'General' ? threads.length : threads.filter((thread) => thread.category === item.name).length}</em></button>)}
         </section>
 
         <div className="forum-layout">
@@ -66,7 +66,7 @@ export default function ForumPage({ navigate, searchParams }) {
 
           <aside className="forum-sidebar">
             <section><h3>Panduan komunitas</h3><ol><li>Hormati pendapat member lain.</li><li>Gunakan penanda spoiler.</li><li>Hindari spam dan promosi pribadi.</li><li>Laporkan konten yang melanggar.</li></ol><button className="text-button">Baca panduan lengkap <Icon name="chevronRight" /></button></section>
-            <section><h3>Member aktif</h3><div className="active-members">{[['AN','AlyaNeko'],['WH','WaveHunter'],['MM','MoriMori'],['SF','SpeedFrame']].map(([avatar, name]) => <div key={name}><span className="avatar small">{avatar}<i /></span><span><strong>{name}</strong><small>Online</small></span></div>)}</div></section>
+            <section><h3>Kontributor forum</h3>{activeMembers.length ? <div className="active-members">{activeMembers.map((member) => <div key={member.name}><span className="avatar small">{member.avatar}</span><span><strong>{member.name}</strong><small>Pernah membuat thread</small></span></div>)}</div> : <p className="muted">Belum ada kontributor.</p>}</section>
           </aside>
         </div>
       </div>

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import Icon from '../components/Icon'
 import { EmptyState } from '../components/UI'
 import { useApp } from '../context/AppContext'
-import { animeData } from '../data/animeData'
 
 function ThreadPost({ post, index, onQuote, onEdit, onDelete, onReport }) {
   const [editing, setEditing] = useState(false)
@@ -27,7 +26,7 @@ function ThreadPost({ post, index, onQuote, onEdit, onDelete, onReport }) {
 }
 
 export default function ThreadPage({ thread, navigate }) {
-  const { addReply, editPost, deletePost, notify } = useApp()
+  const { animeData, addReply, editPost, deletePost, notify } = useApp()
   const [reply, setReply] = useState('')
   const anime = animeData.find((item) => item.id === thread.animeId)
   const posts = thread.posts?.length ? thread.posts : [{ id: `${thread.id}-opening`, user: thread.author, avatar: thread.avatar, date: thread.lastActive, text: thread.excerpt, mine: false }]

@@ -1,129 +1,159 @@
+import { useMemo } from 'react'
 import AnimeCard from '../components/AnimeCard'
 import Icon from '../components/Icon'
-import { PosterArt, Score, SectionHeader } from '../components/UI'
+import { EmptyState, PageState, PosterArt, Score, SectionHeader } from '../components/UI'
 import { useApp } from '../context/AppContext'
-import { animeData, weeklySchedule } from '../data/animeData'
 
 export default function HomePage({ navigate }) {
-  const { myList, addToList, reviews, threads } = useApp()
+  const {
+    animeData,
+    catalogTotal,
+    catalogLoading,
+    catalogError,
+    reloadCatalog,
+    myList,
+    addToList,
+    reviews,
+    threads,
+  } = useApp()
+
   const featured = animeData[0]
-  const inList = myList.some((item) => item.animeId === featured.id)
-  const trending = animeData.slice(0, 5)
-  const seasonal = animeData.filter((anime) => anime.year === 2026).slice(1, 7)
-  const latestReviews = reviews.slice(0, 3)
+  const inList = featured ? myList.some((item) => item.animeId === featured.id) : false
+  const highestRated = animeData.slice(0, 5)
+  const recent = useMemo(
+    () => [...animeData].sort((a, b) => (b.startDate || '').localeCompare(a.startDate || '')).slice(0, 6),
+    [animeData],
+  )
+  const genreCount = new Set(animeData.flatMap((anime) => anime.genres)).size
+  const ongoingCount = animeData.filter((anime) => anime.statusCode === 'CURRENT').length
+  const finishedCount = animeData.filter((anime) => anime.statusCode === 'FINISHED').length
+  const latestReviews = reviews
+    .map((review) => ({ ...review, anime: animeData.find((anime) => anime.id === review.animeId) }))
+    .filter((review) => review.anime)
+    .slice(0, 3)
+
+  if (catalogLoading && !featured) {
+    return <PageState title="Memuat NimeDB" description="Mengambil katalog anime asli dari backend..." />
+  }
+
+  if (catalogError && !featured) {
+    return <PageState type="error" title="Katalog tidak dapat dimuat" description={catalogError} action="Coba lagi" onAction={reloadCatalog} />
+  }
+
+  if (!featured) {
+    return <PageState type="error" title="Katalog masih kosong" description="Sinkronkan data Kitsu dari backend terlebih dahulu." action="Buka Discover" onAction={() => navigate('/discover')} />
+  }
 
   return (
     <>
       <section className="hero-section">
         <div className="hero-grid container">
           <div className="hero-copy">
-            <div className="hero-kicker"><span /> Pilihan editor minggu ini</div>
+            <div className="hero-kicker"><span /> Pilihan katalog NimeDB</div>
             <h1>Temukan cerita yang <em>tinggal lebih lama.</em></h1>
-            <p>{featured.tagline} Ikuti perjalanan Liora dalam anime fantasi dengan rating tertinggi musim ini.</p>
+            <p>{featured.synopsis?.slice(0, 260)}{featured.synopsis?.length > 260 ? '…' : ''}</p>
             <div className="hero-meta">
               <Score value={featured.score} />
-              <span>{featured.year}</span>
+              <span>{featured.year || '—'}</span>
               <span>{featured.type}</span>
-              <span>{featured.episodes} Episode</span>
-              <span className="age-chip">{featured.ageRating}</span>
+              <span>{featured.episodes ? `${featured.episodes} Episode` : 'Episode berjalan'}</span>
+              {featured.ageRating && <span className="age-chip">{featured.ageRating}</span>}
             </div>
             <div className="hero-actions">
-              <button className="button primary" onClick={() => navigate(`/anime/${featured.id}`)}><Icon name="play" fill="currentColor" /> Lihat Detail</button>
+              <button className="button primary" onClick={() => navigate(`/anime/${featured.slug}`)}><Icon name="play" fill="currentColor" /> Lihat Detail</button>
               <button className={`button secondary ${inList ? 'success' : ''}`} onClick={() => !inList && addToList(featured.id, 'Watching')}>
                 <Icon name={inList ? 'check' : 'plus'} /> {inList ? 'Sudah di List' : 'Tambah ke List'}
               </button>
             </div>
-            <div className="hero-community">
-              <div className="avatar-stack"><span>AN</span><span>RO</span><span>SF</span><span>+2K</span></div>
-              <p><strong>2.184 member</strong> sedang menonton minggu ini</p>
-            </div>
           </div>
-          <button className="hero-art" type="button" onClick={() => navigate(`/anime/${featured.id}`)} aria-label={`Buka ${featured.title}`}>
+          <button className="hero-art" type="button" onClick={() => navigate(`/anime/${featured.slug}`)} aria-label={`Buka ${featured.title}`}>
             <div className="hero-glow" />
             <PosterArt anime={featured} size="hero" />
-            <div className="hero-floating-card top"><small>Peringkat musim ini</small><strong>#1</strong></div>
-            <div className="hero-floating-card bottom"><span className="pulse-dot" /><div><small>Episode terbaru</small><strong>Episode 8 tersedia</strong></div></div>
+            <div className="hero-floating-card top"><small>Peringkat rating</small><strong>{featured.rank ? `#${featured.rank}` : '—'}</strong></div>
+            <div className="hero-floating-card bottom"><span className="pulse-dot" /><div><small>Status</small><strong>{featured.status}</strong></div></div>
           </button>
         </div>
       </section>
 
       <section className="stats-strip">
         <div className="container stats-grid">
-          <div><strong>12.8K</strong><span>Judul anime</span></div>
-          <div><strong>284K</strong><span>Member aktif</span></div>
-          <div><strong>1.6M</strong><span>Review komunitas</span></div>
-          <div><strong>98K</strong><span>Diskusi aktif</span></div>
+          <div><strong>{catalogTotal}</strong><span>Judul tersinkronisasi</span></div>
+          <div><strong>{genreCount}</strong><span>Genre tersedia</span></div>
+          <div><strong>{ongoingCount}</strong><span>Sedang tayang</span></div>
+          <div><strong>{finishedCount}</strong><span>Telah selesai</span></div>
         </div>
       </section>
 
       <section className="content-section container">
-        <SectionHeader eyebrow="Sedang ramai" title="Trending minggu ini" description="Anime yang paling banyak dibicarakan komunitas NimeDB." action="Lihat semua" onAction={() => navigate('/discover?sort=popular')} />
+        <SectionHeader eyebrow="Pilihan terbaik" title="Rating tertinggi" description="Urutan berdasarkan skor katalog yang tersimpan di NimeDB." action="Lihat semua" onAction={() => navigate('/discover?sort=rating')} />
         <div className="anime-grid five-columns">
-          {trending.map((anime, index) => <AnimeCard key={anime.id} anime={anime} navigate={navigate} rank={index + 1} />)}
+          {highestRated.map((anime, index) => <AnimeCard key={anime.id} anime={anime} navigate={navigate} rank={index + 1} />)}
         </div>
       </section>
 
       <section className="content-section section-tint">
         <div className="container">
-          <SectionHeader eyebrow="Musim gugur 2026" title="Rilisan musim ini" description="Pilihan terbaru yang layak masuk daftar tontonanmu." action="Jelajahi musim" onAction={() => navigate('/discover?year=2026')} />
+          <SectionHeader eyebrow="Berdasarkan tanggal rilis" title="Rilisan terbaru di katalog" description="Judul terbaru dari data yang telah disinkronkan." action="Jelajahi katalog" onAction={() => navigate('/discover?sort=newest')} />
           <div className="anime-grid three-columns">
-            {seasonal.map((anime) => <AnimeCard key={anime.id} anime={anime} navigate={navigate} wide />)}
+            {recent.map((anime) => <AnimeCard key={anime.id} anime={anime} navigate={navigate} wide />)}
           </div>
         </div>
       </section>
 
       <section className="content-section container community-layout">
         <div className="community-main">
-          <SectionHeader eyebrow="Dari komunitas" title="Review terbaru" action="Lihat semua review" onAction={() => navigate(`/anime/${featured.id}`)} />
-          <div className="home-review-list">
-            {latestReviews.map((review) => {
-              const anime = animeData.find((item) => item.id === review.animeId)
-              return (
+          <SectionHeader eyebrow="Dari komunitas" title="Review terbaru" />
+          {latestReviews.length ? (
+            <div className="home-review-list">
+              {latestReviews.map((review) => (
                 <article className="home-review" key={review.id}>
                   <div className="review-head">
                     <span className="avatar">{review.avatar}</span>
-                    <div><strong>{review.user}</strong><small>mereview <button onClick={() => navigate(`/anime/${anime.id}`)}>{anime.title}</button></small></div>
+                    <div><strong>{review.user}</strong><small>mereview <button onClick={() => navigate(`/anime/${review.anime.slug}`)}>{review.anime.title}</button></small></div>
                     <span className="review-score"><Icon name="star" size={14} fill="currentColor" /> {review.rating}</span>
                   </div>
                   <p>{review.text}</p>
                   <footer><span>{review.date}</span><span>♡ {review.likes} menyukai</span></footer>
                 </article>
-              )
-            })}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="star" title="Belum ada review" description="Review yang dibuat pengguna akan tampil di sini." />
+          )}
         </div>
 
         <aside className="schedule-card">
-          <div className="schedule-header"><div><span className="eyebrow">Jadwal tayang</span><h3>Minggu ini</h3></div><Icon name="calendar" /></div>
+          <div className="schedule-header"><div><span className="eyebrow">Data aktual</span><h3>Katalog tersinkronisasi</h3></div><Icon name="database" /></div>
           <div className="schedule-list">
-            {weeklySchedule.map((schedule) => {
-              const anime = animeData.find((item) => item.id === schedule.animeId)
-              return (
-                <button key={anime.id} onClick={() => navigate(`/anime/${anime.id}`)}>
-                  <span className="schedule-day">{schedule.day}</span>
-                  <span className="schedule-copy"><strong>{anime.title}</strong><small>Episode {schedule.episode} · {schedule.time}</small></span>
-                  <Icon name="chevronRight" size={16} />
-                </button>
-              )
-            })}
+            {recent.slice(0, 4).map((anime) => (
+              <button key={anime.id} onClick={() => navigate(`/anime/${anime.slug}`)}>
+                <span className="schedule-day">{anime.year || '—'}</span>
+                <span className="schedule-copy"><strong>{anime.title}</strong><small>{anime.type} · {anime.status}</small></span>
+                <Icon name="chevronRight" size={16} />
+              </button>
+            ))}
           </div>
-          <button className="button secondary full" onClick={() => navigate('/discover')}>Lihat kalender lengkap</button>
+          <button className="button secondary full" onClick={() => navigate('/discover')}>Buka semua anime</button>
         </aside>
       </section>
 
       <section className="forum-teaser section-tint">
         <div className="container">
-          <SectionHeader eyebrow="Forum NimeDB" title="Diskusi yang sedang aktif" description="Bagikan teori, ulasan episode, dan rekomendasi bersama komunitas." action="Masuk ke forum" onAction={() => navigate('/forum')} />
-          <div className="thread-teaser-grid">
-            {threads.slice(0, 3).map((thread) => (
-              <button key={thread.id} className="thread-teaser" onClick={() => navigate(`/forum/${thread.id}`)}>
-                <span className="thread-category">{thread.category}</span>
-                <h3>{thread.title}</h3>
-                <p>{thread.excerpt}</p>
-                <footer><span className="avatar tiny">{thread.avatar}</span><span>{thread.author}</span><span className="thread-metric"><Icon name="message" size={15} /> {thread.replies}</span></footer>
-              </button>
-            ))}
-          </div>
+          <SectionHeader eyebrow="Forum NimeDB" title="Diskusi komunitas" description="Thread yang dibuat pengguna akan muncul di bagian ini." action="Masuk ke forum" onAction={() => navigate('/forum')} />
+          {threads.length ? (
+            <div className="thread-teaser-grid">
+              {threads.slice(0, 3).map((thread) => (
+                <button key={thread.id} className="thread-teaser" onClick={() => navigate(`/forum/${thread.id}`)}>
+                  <span className="thread-category">{thread.category}</span>
+                  <h3>{thread.title}</h3>
+                  <p>{thread.excerpt}</p>
+                  <footer><span className="avatar tiny">{thread.avatar}</span><span>{thread.author}</span><span className="thread-metric"><Icon name="message" size={15} /> {thread.replies}</span></footer>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="message" title="Belum ada diskusi" description="Buat thread pertama dari halaman forum." action="Buka forum" onAction={() => navigate('/forum')} />
+          )}
         </div>
       </section>
     </>

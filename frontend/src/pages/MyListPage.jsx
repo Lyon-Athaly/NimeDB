@@ -2,12 +2,11 @@ import { useMemo, useState } from 'react'
 import Icon from '../components/Icon'
 import { EmptyState, PosterArt, Toggle } from '../components/UI'
 import { useApp } from '../context/AppContext'
-import { animeData } from '../data/animeData'
 
 const tabs = ['All', 'Watching', 'Completed', 'Plan to Watch', 'On Hold', 'Dropped']
 
 export default function MyListPage({ navigate }) {
-  const { myList, listIsPublic, setListIsPublic, updateListItem, removeFromList } = useApp()
+  const { animeData, myList, listIsPublic, setListIsPublic, updateListItem, removeFromList } = useApp()
   const [activeTab, setActiveTab] = useState('All')
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState('updated')
@@ -22,10 +21,10 @@ export default function MyListPage({ navigate }) {
       .sort((a, b) => {
         if (sort === 'title') return a.anime.title.localeCompare(b.anime.title)
         if (sort === 'score') return b.score - a.score
-        if (sort === 'progress') return (b.progress / b.anime.episodes) - (a.progress / a.anime.episodes)
+        if (sort === 'progress') return (b.progress / Math.max(1, b.anime.episodes || b.progress)) - (a.progress / Math.max(1, a.anime.episodes || a.progress))
         return b.addedAt.localeCompare(a.addedAt)
       })
-  }, [myList, activeTab, search, sort])
+  }, [animeData, myList, activeTab, search, sort])
 
   const completed = myList.filter((item) => item.status === 'Completed').length
   const watching = myList.filter((item) => item.status === 'Watching').length
@@ -68,11 +67,11 @@ export default function MyListPage({ navigate }) {
                 <tbody>
                   {items.map((item) => (
                     <tr key={item.animeId}>
-                      <td><button className="list-anime" onClick={() => navigate(`/anime/${item.animeId}`)}><PosterArt anime={item.anime} size="thumb" /><span><strong>{item.anime.title}</strong><small>{item.anime.type} · {item.anime.year} · {item.anime.genres.slice(0, 2).join(', ')}</small></span></button></td>
+                      <td><button className="list-anime" onClick={() => navigate(`/anime/${item.anime.slug}`)}><PosterArt anime={item.anime} size="thumb" /><span><strong>{item.anime.title}</strong><small>{item.anime.type} · {item.anime.year || '—'} · {item.anime.genres.slice(0, 2).join(', ')}</small></span></button></td>
                       <td><select className={`status-select status-${item.status.toLowerCase().replaceAll(' ', '-')}`} value={item.status} onChange={(event) => updateListItem(item.animeId, { status: event.target.value })}><option>Watching</option><option>Completed</option><option>Plan to Watch</option><option>On Hold</option><option>Dropped</option></select></td>
                       <td>
-                        <div className="episode-control"><button disabled={item.progress <= 0} onClick={() => updateListItem(item.animeId, { progress: Math.max(0, item.progress - 1) })}><Icon name="minus" size={15} /></button><span><strong>{item.progress}</strong> / {item.anime.episodes}</span><button disabled={item.progress >= item.anime.episodes} onClick={() => updateListItem(item.animeId, { progress: Math.min(item.anime.episodes, item.progress + 1), ...(item.progress + 1 === item.anime.episodes ? { status: 'Completed' } : {}) })}><Icon name="plus" size={15} /></button></div>
-                        <div className="mini-progress"><span style={{ width: `${(item.progress / item.anime.episodes) * 100}%` }} /></div>
+                        <div className="episode-control"><button disabled={item.progress <= 0} onClick={() => updateListItem(item.animeId, { progress: Math.max(0, item.progress - 1) })}><Icon name="minus" size={15} /></button><span><strong>{item.progress}</strong> / {item.anime.episodes ?? '?'}</span><button disabled={Boolean(item.anime.episodes && item.progress >= item.anime.episodes)} onClick={() => updateListItem(item.animeId, { progress: item.anime.episodes ? Math.min(item.anime.episodes, item.progress + 1) : item.progress + 1, ...(item.anime.episodes && item.progress + 1 === item.anime.episodes ? { status: 'Completed' } : {}) })}><Icon name="plus" size={15} /></button></div>
+                        <div className="mini-progress"><span style={{ width: `${item.anime.episodes ? (item.progress / item.anime.episodes) * 100 : 0}%` }} /></div>
                       </td>
                       <td><label className="score-select"><Icon name="star" fill="currentColor" size={15} /><select value={item.score} onChange={(event) => updateListItem(item.animeId, { score: Number(event.target.value) })}><option value="0">-</option>{Array.from({ length: 10 }, (_, index) => 10 - index).map((number) => <option value={number} key={number}>{number}</option>)}</select></label></td>
                       <td><button className="icon-button danger-hover" onClick={() => removeFromList(item.animeId)} aria-label={`Hapus ${item.anime.title}`}><Icon name="trash" size={17} /></button></td>

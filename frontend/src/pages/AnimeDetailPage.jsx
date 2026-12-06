@@ -1,20 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import AnimeCard from '../components/AnimeCard'
 import Icon from '../components/Icon'
-import { EmptyState, PosterArt, Score, SectionHeader, Stars } from '../components/UI'
+import { EmptyState, PageState, PosterArt, SectionHeader, Stars } from '../components/UI'
 import { useApp } from '../context/AppContext'
-import { animeData } from '../data/animeData'
-
-const infoLabels = [
-  ['Format', 'type'],
-  ['Episode', 'episodes'],
-  ['Status', 'status'],
-  ['Tayang', 'season'],
-  ['Tahun', 'year'],
-  ['Durasi', 'duration'],
-  ['Studio', 'studio'],
-  ['Rating usia', 'ageRating'],
-]
+import { getAnimeDetail } from '../services/api'
 
 function ReviewCard({ review, onUpdate, onDelete }) {
   const [editing, setEditing] = useState(false)
@@ -43,15 +32,15 @@ function ReviewCard({ review, onUpdate, onDelete }) {
       ) : <p>{review.text}</p>}
       <footer>
         <button><Icon name="heart" size={15} /> {review.likes} membantu</button>
-        <button><Icon name="message" size={15} /> Balas</button>
         {review.mine && !editing && <span className="review-owner-actions"><button onClick={() => setEditing(true)}><Icon name="edit" size={14} /> Edit</button><button className="danger" onClick={() => onDelete(review.id)}><Icon name="trash" size={14} /> Hapus</button></span>}
       </footer>
     </article>
   )
 }
 
-export default function AnimeDetailPage({ anime, navigate }) {
+export default function AnimeDetailPage({ slug, navigate }) {
   const {
+    animeData,
     myList,
     favorites,
     reviews,
@@ -64,20 +53,55 @@ export default function AnimeDetailPage({ anime, navigate }) {
     updateReview,
     deleteReview,
   } = useApp()
+  const [anime, setAnime] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [reloadToken, setReloadToken] = useState(0)
   const [tab, setTab] = useState('overview')
   const [reviewText, setReviewText] = useState('')
   const [reviewRating, setReviewRating] = useState(0)
   const [showFullSynopsis, setShowFullSynopsis] = useState(false)
-  const listItem = myList.find((item) => item.animeId === anime.id)
-  const isFavorite = favorites.includes(anime.id)
-  const animeReviews = reviews.filter((review) => review.animeId === anime.id)
-  const animeThreads = threads.filter((thread) => thread.animeId === anime.id)
-  const related = animeData.filter((item) => item.id !== anime.id && item.genres.some((genre) => anime.genres.includes(genre))).slice(0, 4)
 
-  const ratingAverage = useMemo(() => {
-    if (!animeReviews.length) return anime.score
-    return animeReviews.reduce((sum, review) => sum + review.rating, 0) / animeReviews.length
-  }, [animeReviews, anime.score])
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+
+    getAnimeDetail(slug, { signal: controller.signal })
+      .then(setAnime)
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') {
+          setError(requestError.status === 404 ? 'Anime tidak ditemukan.' : requestError.message)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [slug, reloadToken])
+
+  const related = useMemo(() => {
+    if (!anime) return []
+    return animeData
+      .filter((item) => item.id !== anime.id && item.genres.some((genre) => anime.genres.includes(genre)))
+      .slice(0, 4)
+  }, [anime, animeData])
+  const listItem = anime ? myList.find((item) => item.animeId === anime.id) : null
+  const isFavorite = anime ? favorites.includes(anime.id) : false
+  const animeReviews = anime ? reviews.filter((review) => review.animeId === anime.id) : []
+  const animeThreads = anime ? threads.filter((thread) => thread.animeId === anime.id) : []
+  const localRatingAverage = animeReviews.length
+    ? animeReviews.reduce((sum, review) => sum + review.rating, 0) / animeReviews.length
+    : null
+
+  if (loading) {
+    return <PageState title="Memuat detail anime" description="Mengambil informasi terbaru dari NimeDB API..." />
+  }
+
+  if (error || !anime) {
+    return <PageState type="error" title="Detail anime tidak tersedia" description={error} action="Coba lagi" onAction={() => setReloadToken((value) => value + 1)} />
+  }
 
   const submitReview = (event) => {
     event.preventDefault()
@@ -87,6 +111,19 @@ export default function AnimeDetailPage({ anime, navigate }) {
     setReviewRating(0)
   }
 
+  const episodeTotal = anime.episodes
+  const progressPercent = episodeTotal ? Math.min(100, (listItem?.progress || 0) / episodeTotal * 100) : 0
+  const infoRows = [
+    ['Format', anime.type],
+    ['Episode', episodeTotal ?? 'Belum diketahui'],
+    ['Status', anime.status],
+    ['Tayang', `${anime.season} ${anime.year || ''}`.trim()],
+    ['Durasi', anime.duration],
+    ['Studio', anime.studio],
+    ['Rating usia', anime.ageRating || 'Belum tersedia'],
+    ['Sumber', anime.source],
+  ]
+
   return (
     <div className="anime-detail-page">
       <section className="detail-hero" style={{ '--detail-dark': anime.colors[0], '--detail-accent': anime.colors[1] }}>
@@ -95,14 +132,13 @@ export default function AnimeDetailPage({ anime, navigate }) {
           <PosterArt anime={anime} size="detail" />
           <div className="detail-copy">
             <div className="detail-breadcrumb"><button onClick={() => navigate('/')}>Beranda</button><Icon name="chevronRight" size={14} /><button onClick={() => navigate('/discover')}>Anime</button><Icon name="chevronRight" size={14} /><span>{anime.title}</span></div>
-            <div className="detail-tags"><span>{anime.status}</span><span>{anime.type}</span><span>{anime.ageRating}</span></div>
+            <div className="detail-tags"><span>{anime.status}</span><span>{anime.type}</span>{anime.ageRating && <span>{anime.ageRating}</span>}</div>
             <h1>{anime.title}</h1>
-            <p className="japanese-title">{anime.japaneseTitle}</p>
-            <p className="detail-tagline">{anime.tagline}</p>
+            {anime.japaneseTitle && <p className="japanese-title">{anime.japaneseTitle}</p>}
             <div className="detail-rating-row">
-              <div className="big-score"><Icon name="star" fill="currentColor" size={23} /><strong>{anime.score.toFixed(2)}</strong><span>Skor komunitas<br />{anime.members} member</span></div>
-              <div><small>Peringkat</small><strong>#{anime.rank}</strong></div>
-              <div><small>Popularitas</small><strong>#{anime.popularity}</strong></div>
+              <div className="big-score"><Icon name="star" fill="currentColor" size={23} /><strong>{anime.score ? anime.score.toFixed(2) : '—'}</strong><span>Skor katalog<br />sumber {anime.source}</span></div>
+              <div><small>Peringkat</small><strong>{anime.rank ? `#${anime.rank}` : '—'}</strong></div>
+              <div><small>Popularitas</small><strong>{anime.popularity ? `#${anime.popularity}` : '—'}</strong></div>
             </div>
             <div className="detail-actions">
               {listItem ? (
@@ -128,36 +164,41 @@ export default function AnimeDetailPage({ anime, navigate }) {
             <div className="overview-main">
               <section className="detail-section">
                 <h2>Sinopsis</h2>
-                <p className={!showFullSynopsis ? 'synopsis-clamped' : ''}>{anime.synopsis} Dalam perjalanannya, setiap pilihan membuka fragmen sejarah baru dan menguji ikatan antaranggota kelompok. Dunia yang mereka cari ternyata menyimpan jawaban yang lebih dekat dengan kehidupan mereka sendiri.</p>
-                <button className="text-button inline" onClick={() => setShowFullSynopsis((value) => !value)}>{showFullSynopsis ? 'Tampilkan lebih sedikit' : 'Baca selengkapnya'} <Icon name="chevronDown" size={15} /></button>
+                <p className={!showFullSynopsis ? 'synopsis-clamped' : ''}>{anime.synopsis || 'Sinopsis belum tersedia.'}</p>
+                {anime.synopsis?.length > 500 && <button className="text-button inline" onClick={() => setShowFullSynopsis((value) => !value)}>{showFullSynopsis ? 'Tampilkan lebih sedikit' : 'Baca selengkapnya'} <Icon name="chevronDown" size={15} /></button>}
               </section>
 
               <section className="detail-section">
                 <h2>Genre</h2>
-                <div className="large-genre-chips">{anime.genres.map((genre) => <button key={genre} onClick={() => navigate(`/discover?search=${genre}`)}>{genre}</button>)}</div>
+                <div className="large-genre-chips">{anime.genreDetails.map((genre) => <button key={genre.slug} onClick={() => navigate(`/discover?genre=${genre.slug}`)}>{genre.name}</button>)}</div>
               </section>
 
-              <section className="detail-section">
-                <div className="section-title-row"><h2>Karakter utama</h2><button className="text-button">Lihat semua <Icon name="chevronRight" size={16} /></button></div>
-                <div className="character-grid">
-                  {[['Liora Vale', 'Kartografer bintang', 'LV'], ['Kael Ardan', 'Penjaga langit', 'KA'], ['Mina Sol', 'Ahli mekanik', 'MS'], ['Eiren', 'Pemandu misterius', 'EI']].map(([name, role, initials], index) => (
-                    <article key={name}><span className={`character-avatar tone-${index + 1}`}>{initials}</span><div><strong>{name}</strong><small>{role}</small></div></article>
-                  ))}
-                </div>
-              </section>
+              {anime.tags?.length > 0 && (
+                <section className="detail-section">
+                  <h2>Tema dan tag</h2>
+                  <div className="large-genre-chips">{anime.tags.map((tag) => <span key={tag.slug}>{tag.name}</span>)}</div>
+                </section>
+              )}
+
+              {anime.franchiseRelations?.length > 0 && (
+                <section className="detail-section">
+                  <h2>Franchise Map</h2>
+                  <div className="discussion-thread-list">{anime.franchiseRelations.map((relation) => <button key={relation.id} onClick={() => navigate(`/anime/${relation.anime.slug}`)}><div><span className="thread-category">{relation.relationType}</span><h3>{relation.anime.title}</h3></div><Icon name="chevronRight" /></button>)}</div>
+                </section>
+              )}
             </div>
 
             <aside className="detail-sidebar">
               <section className="anime-info-card">
                 <h3>Informasi</h3>
-                {infoLabels.map(([label, key]) => <div key={key}><span>{label}</span><strong>{key === 'season' ? `${anime.season} ${anime.year}` : anime[key]}</strong></div>)}
+                {infoRows.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}
               </section>
               {listItem && (
                 <section className="list-progress-card">
                   <div><h3>Progres Saya</h3><span>{listItem.status}</span></div>
-                  <p><strong>{listItem.progress}</strong> / {anime.episodes} episode</p>
-                  <div className="progress-track"><span style={{ width: `${Math.min(100, (listItem.progress / anime.episodes) * 100)}%` }} /></div>
-                  <div className="progress-actions"><button disabled={listItem.progress <= 0} onClick={() => updateListItem(anime.id, { progress: Math.max(0, listItem.progress - 1) })}><Icon name="minus" /></button><button onClick={() => updateListItem(anime.id, { progress: Math.min(anime.episodes, listItem.progress + 1) })}><Icon name="plus" /> Tandai episode</button></div>
+                  <p><strong>{listItem.progress}</strong> / {episodeTotal ?? '?'} episode</p>
+                  <div className="progress-track"><span style={{ width: `${progressPercent}%` }} /></div>
+                  <div className="progress-actions"><button disabled={listItem.progress <= 0} onClick={() => updateListItem(anime.id, { progress: Math.max(0, listItem.progress - 1) })}><Icon name="minus" /></button><button onClick={() => updateListItem(anime.id, { progress: episodeTotal ? Math.min(episodeTotal, listItem.progress + 1) : listItem.progress + 1 })}><Icon name="plus" /> Tandai episode</button></div>
                   <button className="remove-list-link" onClick={() => removeFromList(anime.id)}>Hapus dari list</button>
                 </section>
               )}
@@ -168,21 +209,21 @@ export default function AnimeDetailPage({ anime, navigate }) {
         {tab === 'reviews' && (
           <div className="reviews-layout">
             <aside className="rating-summary-card">
-              <span>Skor komunitas</span>
-              <strong>{ratingAverage.toFixed(1)}</strong>
-              <Stars value={Math.round(ratingAverage)} />
-              <p>Berdasarkan {animeReviews.length + 1284} penilaian</p>
-              {[10, 9, 8, 7, 6].map((rating, index) => <div className="rating-bar" key={rating}><span>{rating}</span><div><i style={{ width: `${[74, 62, 43, 25, 12][index]}%` }} /></div><small>{[38, 31, 19, 8, 4][index]}%</small></div>)}
+              <span>Skor katalog</span>
+              <strong>{anime.score ? anime.score.toFixed(1) : '—'}</strong>
+              <Stars value={Math.round(anime.score || 0)} />
+              <p>Sumber data: {anime.source}</p>
+              {localRatingAverage !== null && <p>Rata-rata review lokal: <strong>{localRatingAverage.toFixed(1)}</strong></p>}
             </aside>
             <section className="review-feed">
               <form className="review-form" onSubmit={submitReview}>
-                <div><h2>Tulis review</h2><span>Bagikan pendapatmu dengan komunitas.</span></div>
+                <div><h2>Tulis review</h2><span>Review ini disimpan secara lokal sampai API komunitas tersedia.</span></div>
                 <Stars value={reviewRating} onChange={setReviewRating} size={18} />
                 <textarea value={reviewText} onChange={(event) => setReviewText(event.target.value)} placeholder="Apa yang kamu sukai atau kurang sukai dari anime ini?" maxLength={800} />
                 <footer><span>{reviewText.length}/800</span><button className="button primary small" disabled={!reviewText.trim() || !reviewRating}><Icon name="send" size={16} /> Publikasikan Review</button></footer>
               </form>
-              <div className="review-list-heading"><h2>Review terbaru</h2><select><option>Terbaru</option><option>Paling membantu</option><option>Rating tertinggi</option></select></div>
-              {animeReviews.length ? animeReviews.map((review) => <ReviewCard key={review.id} review={review} onUpdate={updateReview} onDelete={deleteReview} />) : <EmptyState icon="star" title="Belum ada review" description="Jadilah member pertama yang membagikan pendapat untuk anime ini." />}
+              <div className="review-list-heading"><h2>Review terbaru</h2></div>
+              {animeReviews.length ? animeReviews.map((review) => <ReviewCard key={review.id} review={review} onUpdate={updateReview} onDelete={deleteReview} />) : <EmptyState icon="star" title="Belum ada review" description="Jadilah pengguna pertama yang membagikan pendapat untuk anime ini." />}
             </section>
           </div>
         )}
@@ -194,10 +235,12 @@ export default function AnimeDetailPage({ anime, navigate }) {
           </section>
         )}
 
-        <section className="related-section">
-          <SectionHeader title="Mungkin kamu juga suka" description="Rekomendasi berdasarkan genre yang serupa." />
-          <div className="anime-grid four-columns">{related.map((item) => <AnimeCard key={item.id} anime={item} navigate={navigate} />)}</div>
-        </section>
+        {related.length > 0 && (
+          <section className="related-section">
+            <SectionHeader title="Mungkin kamu juga suka" description="Rekomendasi awal berdasarkan genre yang serupa." />
+            <div className="anime-grid four-columns">{related.map((item) => <AnimeCard key={item.id} anime={item} navigate={navigate} />)}</div>
+          </section>
+        )}
       </div>
     </div>
   )

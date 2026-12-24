@@ -6,18 +6,23 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "node dist/src/server.js",
-    "build": "tsc",
+    "build": "prisma generate --config=prisma7.config.ts && tsc",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test src/modules/*/*.test.ts",
-    "prisma:generate": "prisma generate",
+    "prisma:generate": "prisma generate --config=prisma7.config.ts",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "postinstall":"prisma generate"
+    "postinstall": "prisma generate --config=prisma7.config.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true
+  },
   "dependencies": {
     "@prisma/adapter-mariadb": "^7.10.1",
     "@prisma/client": "^7.10.1",
